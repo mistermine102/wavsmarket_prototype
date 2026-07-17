@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WavsMarket — Feature Specification</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e;
+    --border: #d1d9e0; --accent: #0969da; --code-bg: #f6f8fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a; --fg: #e6edf3; --muted: #9198a1;
+      --border: #3d444d; --accent: #4493f8; --code-bg: #1f242a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 820px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1, h2, h3, h4 { line-height: 1.25; margin: 1.8em 0 0.6em; }
+  h1 { font-size: 2em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; margin-top: 0; }
+  h2 { font-size: 1.5em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+  h3 { font-size: 1.2em; }
+  p { margin: 0 0 1em; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2.5em 0; }
+  ul, ol { padding-left: 1.6em; margin: 0 0 1em; }
+  li { margin: 0.25em 0; }
+  strong { font-weight: 650; }
+  code {
+    background: var(--code-bg); border-radius: 4px;
+    padding: 0.15em 0.35em; font-size: 0.9em;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  table {
+    border-collapse: collapse; margin: 0 0 1.2em; width: 100%;
+    display: block; overflow-x: auto;
+  }
+  th, td { border: 1px solid var(--border); padding: 8px 13px; text-align: left; }
+  th { background: var(--code-bg); }
+  em { color: var(--muted); }
+</style>
+</head>
+<body>
+<main id="content"></main>
+
+<script type="text/markdown" id="md">
+# WavsMarket — Product Feature Specification (v1)
+
+WavsMarket is an online marketplace where music producers sell beats and artists buy licenses to use them. Producers upload their work, choose how it's sold, and get paid automatically. Buyers browse, listen, purchase a license, and instantly receive the files and a signed license agreement they can always come back to.
+
+This document describes the complete feature set of the first full release. It is based on the interactive prototype and the product decisions made on top of it. A final section lists ideas deliberately left for later.
+
+---
+
+## 1. Accounts & Sign-In
+
+**One account type.** Every registered user can both buy and sell. There is no separate "artist" or "producer" registration — anyone can browse and purchase, and anyone becomes a seller simply by uploading. A separate **administrator** role exists for the platform team (see section 11).
+
+**Registration and sign-in:**
+- Sign up with a producer name (nickname), email address, and password.
+- New accounts must confirm their email address: after signing up, the user receives a verification email and lands on a "check your inbox" page. Clicking the link in the email activates the account.
+- Sign in with email and password, or with one click via **Google**.
+- **Google sign-in doubles as registration.** The first Google sign-in creates the account using the Google email address, and no confirmation email is sent — the address is already verified by Google.
+- **One email, one account.** If a Google sign-in matches the email of an existing password account, it signs into that same account — Google simply becomes a second way in, and the password keeps working alongside it. No duplicate account is ever created, and an account that already has a nickname never sees the nickname gate.
+- A Google-created account starts **without a producer name**, and the name is never defaulted from the email address. Until the user picks one, a **nickname gate** blocks the entire app: every sign-in lands on the gate, and the only two available actions are choosing a nickname or logging out. Leaving mid-way changes nothing — the gate is simply there again next time.
+- **Forgot password:** users can request a reset link by email and set a new password.
+
+**Account deletion.** Users can delete their account from Settings. Deletion is permanent and clearly warned about. Important consequences the user must be shown before confirming:
+- Their published beats are removed from the marketplace.
+- Anything they *sold* remains with the buyers — buyers permanently keep their files and license agreements (see section 8).
+- Anything they *bought* becomes inaccessible to them once the account is gone.
+
+Deletion is **blocked while the user has open obligations**: a payment still processing, an open report or refund case involving them, earnings still inside the payout delay window, or a negative payment-provider balance left by a refund reclaim (section 8). Once everything settles, deletion proceeds. This closes the loophole of selling, cashing out, and deleting to escape a refund.
+
+What deletion removes is the user's **public presence — not the platform's records**:
+- Social traces disappear completely. Their comments are deleted outright, not left as "[deleted user]" stubs — comments are flat in v1, so removing one never breaks a conversation. Their likes are removed and the like counts decrement. Follows dissolve in both directions, and follower counts decrement.
+- The platform **retains** transaction records, issued license agreements, moderation history, and the identifiers collected during payout onboarding (email, bank-account fingerprint, verified identity). It is legally obliged to keep the deal records, and the rest is what keeps deletion from being an escape hatch. Retained records are visible to administrators and — per the permanence rule (section 8) — to the other party of each deal; never publicly.
+- **Deleting is not a cleaner way out than a ban.** If reports arrive after the account is gone — say, a buyer discovering their beat was stolen — they go through the **support contact** (the reportable pages no longer exist; section 10), admins resolve them against the retained records, and an upheld case puts the retained identifiers on the **same denylist a ban would have** (section 11). The paper trail outlives the account.
+- An exclusively-sold, locked beat doesn't block deletion: the lock means the beat never returns to the market, and deletion keeps it that way. Its file stays in the duplicate-check set (section 6). If an admin later refunds that exclusive sale, the license is voided and the money moves as usual (section 8) — but with the producer gone there is nothing to relist, so the beat simply stays gone.
+
+---
+
+## 2. Discovering Beats
+
+### Home page
+- **Hero search** — a prominent search bar plus quick links for popular tags that lead into Browse.
+- **Featured beats** — a hand-picked selection, curated by administrators from the admin panel.
+- **Trending Now** — the top 5 beats of the week, ranked automatically by plays over the last 7 days. Fully automatic, no curation.
+- **"Select Your Vibe"** — a fixed set of themed collections (e.g. "The Night Shift" — dark trap) that link to Browse with matching filters pre-applied. These collections are defined once by the team, not managed day-to-day.
+- **"Start Selling" section** — invites producers to join. Honest claims only: automatic payouts, keep your rights. (The prototype's "0% commission on first 10 sales" and "detailed analytics" promises are dropped.)
+
+### Browse page
+- **Text search** across beat titles, producer names, and tags.
+- **Filters:** mood, musical key, genre, BPM range, price range, and a "free only" toggle.
+- **Sorting:** newest, most played, price (low→high, high→low).
+- Results are paged so the list stays fast no matter how large the catalog grows.
+- Only approved, currently listed beats ever appear.
+
+### Beat page
+Each beat has a public page showing:
+- Cover art, title, producer (linked to their profile), play button, and a **waveform** of the track that reflects the actual audio and can be clicked to jump around while playing.
+- Play count and like count.
+- Track details: BPM, key, mood, genre, instruments, description.
+- **License options and prices** (see section 7) with a Buy button per license — or, for externally sold beats, a "contact the producer" notice (see below).
+- A flat **comment section** (see section 9).
+- "You might also like" — related beats with a similar mood or tempo.
+- A **report** button (see section 10).
+
+**Externally sold beats.** A producer may list a beat that is purchased outside the platform. Its page shows no checkout; instead it explains that the beat is sold directly by the producer and points visitors to the producer's profile and social links. No money flows through WavsMarket for these beats, and they still pass the same review process as everything else.
+
+---
+
+## 3. Listening
+
+- A **persistent player** sits at the bottom of the screen. Once a visitor presses play — anywhere: home, browse, a beat page, a profile — playback continues while they keep navigating the site. The player shows the current beat, play/pause, seeking on a mini waveform, volume, and links back to the beat page.
+- **What plays is always the preview version.** If the producer uploaded a **tagged version** (a copy with a voice tag over it), that is what streams and it plays full-length. If no tagged version exists, the original streams. Producers are strongly encouraged to tag; the clean, untagged files are only ever delivered after a purchase or a free download.
+- **Play counting.** A play is counted when a visitor actually listens to a meaningful portion of the track (not a mere click), and repeated listens by the same person in a short period count once. Play counts feed the Trending ranking and the numbers shown on beat and profile pages.
+
+---
+
+## 4. Free Downloads
+
+A producer can publish a beat as a **free download** instead of setting prices.
+
+- Downloading requires a signed-in account — free beats are a reason for visitors to register.
+- The downloader receives the **tagged version** of the beat. If the producer didn't upload one, the untagged original is delivered instead — the upload flow warns the producer that this means giving away the clean file.
+- Every free download is covered by the fixed **Free License**: personal and non-commercial use only, producer credit required, no resale or streaming-platform distribution. The exact wording is standard across the platform. Unlike paid licenses it is a **standing public grant** from the producer to anyone who downloads — not a bilateral contract, so no names are needed on either side (section 7). The downloader's proof is the download record kept forever in their account: the beat, the date, and the license text as it stood.
+- Free beats can later be switched to paid (this counts as an edit and goes through re-review). Everyone who already downloaded keeps the file and the Free License they got at the time.
+
+---
+
+## 5. Uploading & Publishing
+
+Uploading is a guided three-step flow.
+
+**Step 1 — Files**
+- Main audio file (**WAV only**, up to 200 MB), via drag-and-drop or file picker. The platform automatically generates the MP3 version from it, so every beat can always deliver both formats promised by the license tiers.
+- Optional **tagged version** (MP3) — used for streaming previews and free downloads.
+- Optional **stems archive** (ZIP, up to 500 MB) — the individual track layers. Required if the producer wants to offer a license tier that includes stems.
+- Cover art (JPG/PNG, square, recommended 1000×1000).
+
+**Step 2 — Details**
+- Title, BPM, key, genre, mood, main instruments, free-text description, and tags.
+
+**Step 3 — Pricing**
+- Choose **Free Download** or **Paid**.
+- If paid, choose *how* it's sold:
+  - **Through WavsMarket** — pick which license tiers to offer and set a price for each (section 7). Requires two things from Settings: the producer's payout account connected (section 8), and a **legal name** on file — prompted with a clear note that it will appear on every license agreement this beat generates (section 7). Free and externally sold beats require neither.
+  - **Outside the platform** — the beat page will direct interested buyers to the producer's profile and social links instead of a checkout.
+- **Price validation:** each license price must be between **$1.00 and $10,000**, in whole cents; both bounds are business settings (section 11). $0 is not a valid paid price — that is what Free Download is for. Tier ordering is deliberately not enforced, but the form shows a soft warning when a higher tier is priced below a lower one, since that is almost always a typo.
+
+Submitting does **not** publish the beat. It enters the review queue (section 6). The producer manages all their submissions from a **My Tracks** view showing each beat's current state: *awaiting review*, *published*, *rejected* (with the reviewer's reason, and the option to fix and resubmit), *unlisted*, or *sold exclusively* (permanently locked).
+
+Producers can **unlist** a published beat at any time — it disappears from browse, search, and its page immediately, but everything already sold remains with its buyers. The reverse is just as free: **relisting is instant and needs no review**, because what reappears is the exact version an admin already approved. Listing is a visibility toggle the producer owns; review guards content, not visibility (section 6).
+
+---
+
+## 6. Moderation & Review
+
+Nothing goes public without human approval.
+
+- **Every new upload** lands in the admin review queue. An administrator listens, checks the details and artwork, and approves or rejects it. Rejections include a reason shown to the producer.
+- **Every edit is re-reviewed.** Changing *anything* on a published beat — price, license selection, text, files — creates an updated version that goes back through the same review queue. Crucially, **the previously approved version stays live and purchasable while the new version waits**, so editing never takes a beat off the market and unreviewed changes are never visible to the public. On approval the new version replaces the old one; on rejection the old version simply remains.
+- **At most one pending version per beat — always the latest.** Editing again while an edit awaits review replaces the pending version; versions never stack, and no admin ever reviews a draft the producer has already superseded. The producer can also **withdraw** a pending edit entirely, keeping the live version untouched. (The exclusive-sale rule that discards a pending edit — section 7 — is discarding exactly this one pending version.)
+- **Review guards content; visibility belongs to the producer.** Every beat has two independent switches: its *approved version*, moved only by admins through review, and its *listed / unlisted* state, flipped instantly by the producer (section 5). The public only ever sees approved content, so relisting unchanged content needs no re-review. Editing while unlisted goes through the queue as normal — an approved edit simply updates the approved version and waits, hidden, until the producer relists. Unlisting while an edit is pending doesn't touch the queue. The exclusive lock (section 7) is both switches welded in place.
+- **Automatic duplicate check.** Every uploaded audio file is automatically compared against files that were previously sold exclusively or removed by moderation — the comparison set is built from the platform's retained records, so entries survive even the uploader deleting their account (section 1). An exact match doesn't auto-reject — it flags the submission prominently for the reviewing admin. If an exclusive sale is later refunded, its file is removed from this comparison set (section 7). (Smarter "same recording, different file" detection is a planned later upgrade — see section 13.)
+- **Notifications.** Producers are notified when their track is approved or rejected.
+
+---
+
+## 7. Licensing
+
+Licensing uses **fixed, platform-defined tiers**. The terms of each tier are the same across the whole marketplace — producers choose only *which* tiers to offer on each beat and *what price* to charge for each. This keeps every contract consistent and buyers always know exactly what a tier means.
+
+| Tier | Buyer receives | Streams allowed | Rights |
+|---|---|---|---|
+| **Basic Lease** | Untagged MP3 | Capped (e.g. 10,000) | Non-exclusive |
+| **Premium Lease** | WAV + MP3 | Higher cap (e.g. 100,000) | Non-exclusive |
+| **Unlimited Lease** | WAV + MP3 + stems | Unlimited | Non-exclusive; commercial and radio use |
+| **Exclusive** | WAV + MP3 + stems | Unlimited | Full exclusive rights |
+
+*(Stream caps shown are placeholders — final numbers are a business decision and can be tuned before launch without changing anything else.)*
+
+Rules that follow from the tiers:
+- **Every license is perpetual.** Neither leases nor Exclusive expire with time — a lease is bounded by its stream cap, not a calendar, and Exclusive rights last forever. The only thing that ever ends a license, of any tier, is an admin-issued refund voiding it (section 8).
+- **Stream caps are contract terms, not policed limits.** The platform cannot meter anyone's plays on external streaming services, and doesn't pretend to. The standard license text defines the cap precisely (counted across all streaming services combined); streams beyond it are simply unlicensed use. Noticing and pursuing a violation is the producer's right under the contract — the platform's job is making the terms unambiguous and the upgrade path easy.
+- **Upgrading means buying again.** A buyer can purchase another license for the same beat at any time while it's listed — a completely normal purchase at full price, with its own frozen contract and dashboard entry. Licenses stack rather than replace: the earlier purchase stays frozen forever per the permanence rule, and the buyer operates under the most permissive license they hold. Checkout shows a notice when the buyer already owns a license for the beat, so nobody buys a duplicate by accident — but nothing is blocked. (Discounted pay-the-difference upgrades are a future idea — section 13.)
+- **If the beat is no longer purchasable** — unlisted, sold exclusively, or the producer's account is gone — **there is no upgrade path and the buyer's existing cap stands.** In the exclusive case this is the point, not a gap: the "subject to prior leases" burden the exclusive buyer accepted stays exactly as big as it was at their moment of purchase and can never grow.
+- A producer can only enable the Unlimited or Exclusive tier if the beat has a stems archive uploaded.
+- Offering Exclusive alongside leases is normal: an exclusive buyer takes ownership **subject to leases sold before their purchase**, and the contract says so explicitly.
+- **Starting an Exclusive checkout places a hold** on the beat's Exclusive tier for a short window (~5 minutes — a placeholder like the stream caps, tunable before launch). While the hold is active, other visitors see "purchase in progress" on that tier instead of a Buy button; leases remain purchasable throughout. The hold releases when the payment fails, is cancelled, or the window lapses — a lapsed hold costs nothing, and the buyer can simply start checkout again if the beat is still available. Holds require a signed-in account, an account can have one active hold at a time, and repeatedly abandoning holds on the same beat without ever attempting payment triggers a short cooldown for that account on that beat — so holds can't be used to keep a beat off the market for free.
+- **The platform's transaction record defines the order of sale.** Purchases of a beat are finalized one at a time, in the order the platform records them — not by bank-side charge times, which can arrive out of order. A lease counts as "sold before" the Exclusive exactly when it was recorded before the Exclusive was recorded, and that is what the exclusive contract's clause refers to. A payment that completes but finds the beat already exclusively sold when its turn comes (a straggling lease, or a second Exclusive whose hold had lapsed) never becomes a purchase at all — no license, no files, no producer share — and is automatically refunded in full (section 8).
+- **When an Exclusive license sells, the beat is automatically and immediately delisted**, and the listing is locked **permanently** — it cannot be edited, relisted, or offered again, ever. The lock lasts exactly as long as the exclusive license itself, and since the license is perpetual, that means forever — the sole exception being an admin refund voiding the license (next rule). Existing lease holders keep everything they bought. If a pending edit was sitting in the review queue at the moment of sale, it is discarded.
+- The **only** thing that can undo the lock is an admin-issued refund of the exclusive sale (section 8): the refund voids the exclusive license, and the beat returns to the marketplace in its last approved state — same files, tiers, and prices — with no re-review, since nothing about it changed. The refunded file is also removed from the duplicate-check comparison set (section 6), so the producer's own beat is no longer flagged as an exclusively-sold file.
+- The producer always remains the author; leases grant usage rights, they do not transfer the copyright. Exclusive transfers the agreed exclusive rights per the contract.
+
+**License agreements.** Every paid purchase generates a written license agreement between the producer and the buyer, filled in with the beat, the tier terms, the price, the date — and the parties, each identified three ways: **self-declared legal name** (a person's full name or a company name), platform nickname, and account email. Together those tie the document both to a real-world party and to the platform records behind it. The legal name comes from a field the user fills in themselves (section 12): checkout asks for it once and prefills it afterwards, and **every place the name is collected or edited states plainly that it will appear on license agreements**. The platform does not verify these names — deliberately, and the incentives make that workable: a license chiefly protects its holder, so misstating your own name mostly weakens your own document. The name as declared at purchase time is frozen into the contract per the permanence rule; editing the field later never rewrites old agreements. The buyer can reopen and print/save every agreement at any time, forever.
+
+**The Free License is different — a standing public grant, not a bilateral contract.** By publishing a beat as a free download, the producer grants *anyone who downloads it* the fixed Free License terms (section 4). No parties are filled in and no legal names are involved on either side: credit is owed to the producer's nickname, and the downloader's proof of lawful download is the download record kept forever in their account — the beat, the date, and the license text as it stood.
+
+---
+
+## 8. Buying, Selling & Money
+
+### Buying
+- All prices are in **US dollars**; the site is in English.
+- **Prices are tax-exclusive; tax is added at checkout.** Listed prices are exactly what the producer set (marked "+ tax where applicable"). At checkout, the payment provider's tax engine computes the buyer's actual sales tax / VAT from their location, and the buyer sees the itemized total — price, tax, sum — before paying. Tax rides on top and never touches the split: commission and the producer's share are computed on the listed price alone, while the platform collects the tax as **marketplace facilitator** and remits it to the tax authorities. A refund reverses the tax together with the price. Free downloads involve no payment and no tax; externally sold beats move no money through the platform, so their taxes are the producer's own business. Seller income reporting (e.g. 1099-K) is handled by the payment provider as part of payout onboarding.
+- **Checkout includes the digital-goods withdrawal waiver:** before paying, the buyer explicitly consents to immediate delivery and acknowledges that this waives any statutory right of withdrawal (the EU 14-day right in particular). This checkbox is what makes "sales are final" (see Refunds) legally hold for consumer buyers — without it, the no-refund stance would be void exactly where it matters.
+- Purchasing requires a signed-in account (no guest checkout).
+- Checkout is **direct**: the buyer picks a license on the beat page and pays immediately for that one item. (The flow is designed so a multi-item cart can be added later without reworking checkout.)
+- Checkout only ever starts against a **live listing**: at the moment payment begins, the platform verifies the beat is still listed and the chosen tier still offered — for the Exclusive tier this means acquiring the hold (section 7). A page left open after the beat was delisted refuses checkout with a clear "no longer available" notice instead of taking money.
+- Payment is processed by Stripe, the payment provider — the platform never sees card numbers.
+- Immediately after payment, the buyer gets the files for their tier, the license agreement, and an email confirmation.
+
+### The permanence rule (applies everywhere)
+**What a buyer bought can never be changed by anyone afterwards.** At the moment of purchase, the buyer's copy of everything is frozen: the exact audio files as they were, the cover art, the beat title, the producer's name, the license terms, and the contract. The purchases list in the dashboard shows beats **as they were at purchase time** — later edits, renames, delistings, or even the producer deleting their account have zero effect on what the buyer sees, owns, and can re-download. A purchase entry links to the live beat page only for as long as one exists. Even a refund doesn't rewrite the frozen record — it disables downloads and stamps the contract VOID (see Refunds below), but what's underneath is never edited or deleted.
+
+### Selling & payouts
+- To sell paid beats through the platform, a producer connects a payout account (Stripe Connect) from Settings — a one-time onboarding that also handles identity and banking details. Free beats and externally sold beats don't require it.
+- The platform takes a **flat commission** on each sale (exact percentage is a business setting, changeable without rework); the rest is the producer's earnings. Both amounts are always shown transparently on the sale record.
+- Payouts happen **automatically** — no withdrawal requests, no button to press. Each sale's earnings sit in the producer's payment-provider balance for a short rolling delay (about 7 days), then pay out on their own. The delay exists so that most refunds can be recovered from the balance before the money reaches a bank account, and so that freezing a banned seller's payouts (section 11) is actually possible.
+- **Payout account health.** The platform mirrors the payment provider's status notifications for every connected account; two things can break, and they are handled differently. If the account **can no longer receive funds** (restricted, rejected, or disconnected), every beat that producer sells through the platform stays listed but stops being purchasable: Buy buttons are replaced with a "temporarily unavailable" notice — the same pattern as the Exclusive hold — and checkout's opening check (section 8, Buying) gains a third condition: listed, tier still offered, *and* payout account able to receive funds. Any active Exclusive hold on such a beat is released. This is not a delisting — the producer's visibility toggle is untouched. If the account **can receive funds but not pay them out** (e.g. bank details or identity documents need re-verification), selling continues — money parking in the provider balance is already an accepted state, per the payout delay — for a grace window (30 days, a business setting) before escalating to the same suspension. In both cases the producer is notified immediately (section 10) and Settings shows exactly what the provider needs (section 12). Recovery is automatic and instant the moment the account is healthy again — no review, since nothing about the content changed. Free and externally sold beats are unaffected throughout; purchases already recorded stand. The governing principle is the same one behind the race refund: never take a buyer's money for a purchase that cannot complete cleanly.
+- **Disconnecting the payout account** from Settings is allowed, and simply puts the producer in the "can't receive funds" state above until they reconnect. It is **blocked under the same conditions as account deletion** (section 1): a nonzero or negative balance, earnings inside the payout delay, or an open refund or report case — the balance is where refund reclaims come from, and disconnecting must not become an escape hatch.
+
+### Dashboard
+One dashboard with two tabs:
+- **My Purchases** — every purchase with its frozen details, the license badge, price paid, date, a download button, and the contract.
+- **My Sales** — every sale with buyer name, tier, price, the platform fee and net earnings, and the contract.
+- Header shows lifetime totals: total spent and total earned.
+- A transaction can be in one of three states: completed, pending (payment still processing), or refunded.
+
+### Refunds
+Refunds are **admin-mediated**. A buyer with a problem contacts support / files a report; an administrator reviews the case and can issue a refund, which returns the money, voids the license, and reclaims the producer's share. Producers cannot refund on their own, and there is no automatic refund right — digital goods sales are final unless an admin rules otherwise.
+
+**What voiding the license actually means.** A refund cannot un-download files — the buyer received them the moment they paid, and copies on their devices are beyond anyone's reach. What the platform controls, and what the refund acts on, is access and permission. On the buyer's side: the purchase entry stays in My Purchases forever, switched to the *refunded* state; the download buttons are disabled; and the license agreement remains viewable, permanently stamped **VOID** with the refund date — the buyer keeps proof of what the deal was and when it ended. From the refund on, using the beat is **unlicensed use**, on exactly the same legal footing as streaming past a cap (section 7): a contract matter, not something the platform polices. None of this rewrites the frozen purchase record — a refund adds a void marker on top of it, it never edits what's underneath.
+
+**The one automatic exception** is the race case from section 7: a payment that completes for a beat that had already been exclusively sold. No purchase ever came into existence — no license was issued, nothing was delivered, and the producer's share was never transferred, because a producer's cut only moves once a purchase is recorded. The platform refunds the charge in full on its own, immediately, and notifies the buyer; there is no judgment to make and nothing to reclaim from anyone, so no admin is involved.
+
+How the money moves when a refund is issued:
+- The **buyer is refunded in full, immediately**, fronted by the platform — they never wait on the producer.
+- The **producer's share is reclaimed from their payment-provider balance**. If the refund comes within the payout delay, the money is simply still there. If it comes after payout, the reclaim drives the producer's balance **negative**, and future sales automatically fill the hole before anything pays out again.
+- If the producer never sells again, the unrecovered share is **absorbed by the platform** — a known cost, kept rare by the payout delay. The platform also always forgoes its own commission on a refunded sale.
+
+The admin refund path deliberately exists even though sales are final: any buyer can always force a **chargeback** through their bank instead, which costs the platform a dispute fee and counts against its standing with the payment provider. Resolving justified cases in-house is strictly cheaper than having them escalate.
+
+Refunding an **Exclusive** sale additionally unlocks and relists the beat (section 7).
+
+---
+
+## 9. Community
+
+- **Likes.** Any signed-in user can like a beat. Like counts are public. A **Liked Beats** page lets users revisit everything they've liked.
+- **Follows.** Users can follow producers. Follower counts appear on profiles, and followers are notified when a producer they follow publishes a new beat.
+- **Comments.** Each beat page has a flat (non-threaded) comment section, newest first. Signed-in users can post, delete their own comments, and report others'. Producers are notified of new comments on their beats.
+
+---
+
+## 10. Notifications & Reporting
+
+### Notifications
+Delivered two ways: an **in-app notifications page** (with an unread indicator in the navigation) and **email**. Users control each notification type from Settings, separately for in-app and email where it makes sense.
+
+Notification triggers:
+- Your upload was approved / rejected (with reason)
+- Your beat sold (with tier and earnings)
+- Purchase confirmation and file delivery (buyer side)
+- Someone liked your beat
+- Someone commented on your beat
+- Someone followed you
+- A producer you follow published a new beat
+- A report you filed was resolved
+- Refund issued (both parties)
+- Your payout account needs attention (can't receive funds, payouts blocked, or provider requirements coming due — with the deadline)
+
+### Reporting
+A report button exists on **beats, comments, and producer profiles**. Reporting asks for a category (e.g. stolen content, offensive content, spam, scam) and an optional explanation. Reports go to the admin reports queue; reporters are told the outcome. Report buttons live on *live* content — problems involving content or accounts that no longer exist (a delisted beat, a seller who deleted their account) go through the **support contact** instead, and admins resolve them against the platform's retained records (section 1). Reporting is the platform's main defense for anything human review can't catch up front — including the most important case: an exclusive buyer discovering their beat re-listed.
+
+---
+
+## 11. Admin Panel
+
+A separate area for administrators containing:
+
+- **Review queue** — all pending uploads and pending edits, with audio preview, full details, duplicate-check flags, and approve / reject-with-reason actions.
+- **Reports queue** — all open reports with the reported content in context, and actions: dismiss, remove content, warn user.
+- **Content control** — take down any beat or comment directly.
+- **User management** — view accounts and ban / reinstate users (policy below).
+- **Refunds** — issue refunds on any transaction (section 8).
+- **Featured curation** — pick and order the beats shown in the home page's featured section.
+- **Business settings** — every tunable number in this document is edited here, live, with no deploy: commission percentage, stream caps, the Exclusive hold window, the payout delay, price bounds, the payout-health grace window, and the hold-abandonment cooldown. Nothing in the codebase hardcodes them.
+
+### Banning
+
+There is a single account sanction: the **ban**. v1 has no separate temporary "suspension" — an admin reinstating the account is the undo. Typical grounds: abusive or offensive content, attempting to sell content the uploader doesn't own, fraud, or repeated upheld reports.
+
+What a ban does:
+- **Access.** All the user's sessions are invalidated immediately. Signing in with correct credentials is then blocked with a message — *"This account has been suspended for violating our Terms of Service"* — including a support contact for appeals. The message appears only after correct credentials, so outsiders can't probe which emails have accounts.
+- **Content.** All their beats are delisted from browse, search, and direct links; their public profile becomes unavailable.
+- **What survives.** Per the permanence rule (section 8), everything they *sold* stays with the buyers — files, licenses, contracts. Their own past *purchases* were paid for and can be retrieved through support.
+- **Money.** The seller's payouts are frozen: the platform switches their Stripe payout schedule to manual, so earnings stay in their payment-provider balance instead of reaching their bank (this is why the rolling payout delay in section 8 exists). Refunds owed to their buyers are drawn from that held balance. A freeze is a hold, not a confiscation: when the investigation closes, whatever legitimately remains is released. The Terms of Service must state this right explicitly, including a maximum hold window. For outright fraud the account is additionally rejected at the payment provider, which feeds Stripe's own risk systems.
+
+### Ban evasion
+
+Fully preventing a banned person from returning is impossible; the design goal is raising the cost of coming back:
+- A ban records the account's **email, Stripe bank-account fingerprint, and the verified legal name / date of birth** from payout onboarding in a denylist. Admins can also add these identifiers **retroactively**, from retained records, when a case is upheld against an account that was already deleted (section 1) — so self-deleting before a ban lands buys nothing.
+- Signup rejects denylisted emails (normalized, so alias tricks don't work).
+- When any new seller completes payout onboarding, their bank fingerprint and verified identity are checked against the denylist — a match blocks selling and flags the account for admin review. The bank account is the strong anchor: real KYC identity is the hardest thing to conjure fresh, though someone with access to a *different* bank account can still slip through.
+- For copyright specifically, the platform runs a **takedown process with a repeat-infringer policy** (the DMCA/DSA safe-harbor requirement): upheld copyright reports count as strikes, and repeat infringers are banned. Audio fingerprint matching (section 13) is the future backstop that recognizes the *content* returning, regardless of which account uploads it.
+
+---
+
+## 12. Producer Profiles & Settings
+
+### Public profile
+Every user has a public profile page: avatar, display name, location, "joined" date, bio, follower / total plays / uploads statistics, ordered social links (Instagram, Twitter/X, YouTube, TikTok, SoundCloud, BeatStars, Facebook, personal website), a Follow button, and the list of their published beats.
+
+### Settings
+- **Profile:** avatar upload, display name, location, bio.
+- **Legal name:** a person's full name or a company name, used only to fill in license agreements (section 7) and never shown publicly — the field itself says exactly that. Buyers are asked for it at their first checkout (it saves here); producers must set it before offering paid licenses (section 5). Editing it never changes past agreements.
+- **Social links:** add, remove, and reorder links from the supported platforms.
+- **Notifications:** per-type toggles (section 10).
+- **Payments & payouts:** connect / manage / disconnect the payout account (disconnect rules in section 8); shows connection status, and when the provider needs something — outstanding requirements and their deadline — spells it out here.
+- **Danger zone:** delete account, with the consequences from section 1 spelled out.
+
+---
+
+## 13. Explicitly Out of Scope for v1 (Future Ideas)
+
+Documented so they're designed *around*, not forgotten:
+
+- **Shopping cart** — multi-item checkout across producers. Checkout is deliberately structured so this bolts on later.
+- **Audio fingerprint matching** — recognizing a re-uploaded recording even after re-export or trimming (upgrade to the v1 exact-match duplicate check; also the backstop against a banned uploader's content returning from a fresh account, section 11).
+- **Producer analytics** — plays/sales/earnings over time, top-beat charts.
+- **In-app messaging or contact forms** — direct buyer↔producer conversations (external sales rely on social links in v1).
+- **Threaded comment replies.**
+- **In-settings account security** — change password / change email from Settings. v1 handles password recovery only via the login flow's "Forgot password" reset (section 1).
+- **Producer search / directory** — searching people, not just beats.
+- **Multi-currency pricing and translations** (v1 is USD + English).
+- **Automatic preview tagging** — the platform overlaying its own voice tag so producers don't have to prepare a tagged file.
+- **Playlists / collections** made by users.
+- **Bundles and discount codes** for producers.
+- **Discounted license upgrades** — paying only the difference when moving to a higher tier on a beat you already licensed. v1 upgrades are simply a second full-price purchase (section 7); pay-the-difference needs price-drift rules, contracts referencing prior contracts, and partial-amount ledger entries.
+- **Mobile app** — the platform's internal boundaries are kept clean so a future mobile client can reuse the same functionality.
+
+---
+
+## 14. Ground Rules Worth Restating
+
+Three principles that resolve most edge cases in this document:
+
+1. **No beat goes public unreviewed.** Every upload and every edit passes an administrator; the last approved version stays live in the meantime. Comments and profiles are the deliberate exception — they appear instantly and are moderated through reports.
+2. **Purchases are frozen forever.** No later action by the producer, an admin, or the platform changes what a buyer already received — files, contract, or the record of the deal. Only an explicit refund voids a license.
+3. **Exclusive means the end of the listing.** An exclusive sale delists and locks the beat; the automatic duplicate check, the review queue, the report system, and the contract itself all exist to keep it that way. The single exception is an admin refund of the exclusive sale itself, which voids the license and returns the beat to the market.
+
+</script>
+
+<script>
+(function () {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  function inline(s) {
+    return esc(s)
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  }
+
+  function render(md) {
+    const lines = md.replace(/\r\n/g, '\n').split('\n');
+    let html = '', para = [], list = null, i = 0;
+
+    const flushPara = () => {
+      if (para.length) { html += '<p>' + inline(para.join(' ')) + '</p>'; para = []; }
+    };
+    const flushList = () => {
+      if (list) { html += closeList(list); list = null; }
+    };
+    function closeList(l) {
+      let out = '';
+      while (l.stack.length) out += '</li></' + l.stack.pop() + '>';
+      return out;
+    }
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // Table
+      if (/^\s*\|/.test(line) && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1] || '')) {
+        flushPara(); flushList();
+        const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
+        html += '<table><thead><tr>' + cells(line).map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>';
+        i += 2;
+        while (i < lines.length && /^\s*\|/.test(lines[i])) {
+          html += '<tr>' + cells(lines[i]).map(c => '<td>' + c + '</td>').join('') + '</tr>';
+          i++;
+        }
+        html += '</tbody></table>';
+        continue;
+      }
+
+      let m;
+      if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+        flushPara(); flushList();
+        const n = m[1].length;
+        html += '<h' + n + '>' + inline(m[2]) + '</h' + n + '>';
+      } else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+        flushPara(); flushList();
+        html += '<hr>';
+      } else if ((m = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/))) {
+        flushPara();
+        const depth = Math.floor(m[1].length / 2);
+        const tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+        if (!list) list = { stack: [], depth: -1 };
+        if (depth > list.depth) {
+          html += '<' + tag + '><li>' + inline(m[3]);
+          list.stack.push(tag); list.depth = depth;
+        } else {
+          while (depth < list.depth) { html += '</li></' + list.stack.pop() + '>'; list.depth--; }
+          html += '</li><li>' + inline(m[3]);
+        }
+      } else if (/^\s*$/.test(line)) {
+        flushPara(); flushList();
+      } else {
+        flushList();
+        para.push(line.trim());
+      }
+      i++;
+    }
+    flushPara(); flushList();
+    return html;
+  }
+
+  const md = document.getElementById('md').textContent.trim();
+  document.getElementById('content').innerHTML = render(md);
+  document.title = (md.match(/^#\s+(.*)$/m) || [, document.title])[1].replace(/[*_`]/g, '');
+})();
+</script>
+</body>
+</html>
